@@ -1,5 +1,5 @@
 
-const $ = id => document.getElementById(id);
+const $=id=>document.getElementById(id),API="https://studyflow-pro-2.onrender.com/api";
 
 // RENDER BACKEND API
 const API = "https://studyflow-pro-2.onrender.com/api";
