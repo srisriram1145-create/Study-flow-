@@ -12,7 +12,7 @@ let toastTimer = null;
 
 // API REQUEST
 async function request(path, opts = {}) {
-  let response = await fetch(API + path, {
+  const response = await fetch(API + path, {
     ...opts,
     credentials: "include",
     headers: {
@@ -21,10 +21,10 @@ async function request(path, opts = {}) {
     }
   });
 
-  let data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || "Request failed");
+    throw new Error(data.error || `Request failed (${response.status})`);
   }
 
   return data;
@@ -33,7 +33,6 @@ async function request(path, opts = {}) {
 // TOAST MESSAGE
 function toast(message) {
   const element = $("toast");
-
   if (!element) return;
 
   element.textContent = message;
@@ -51,28 +50,17 @@ function authMode(selectedMode) {
   mode = selectedMode;
 
   document.querySelectorAll(".tab").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.mode === selectedMode
-    );
+    button.classList.toggle("active", button.dataset.mode === selectedMode);
   });
 
-  $("nameField").classList.toggle(
-    "hide",
-    selectedMode !== "register"
-  );
-
+  $("nameField").classList.toggle("hide", selectedMode !== "register");
   $("name").required = selectedMode === "register";
 
   $("authEyebrow").textContent =
-    selectedMode === "login"
-      ? "WELCOME BACK"
-      : "GET STARTED";
+    selectedMode === "login" ? "WELCOME BACK" : "GET STARTED";
 
   $("authTitle").textContent =
-    selectedMode === "login"
-      ? "Sign in to StudyFlow"
-      : "Create your account";
+    selectedMode === "login" ? "Sign in to StudyFlow" : "Create your account";
 
   $("authDesc").textContent =
     selectedMode === "login"
@@ -85,9 +73,7 @@ function authMode(selectedMode) {
       : 'Create account <span>→</span>';
 
   $("password").autocomplete =
-    selectedMode === "login"
-      ? "current-password"
-      : "new-password";
+    selectedMode === "login" ? "current-password" : "new-password";
 
   $("authMessage").textContent = "";
 }
@@ -104,26 +90,20 @@ function showApp() {
 
   $("userName").textContent = user.name;
   $("userEmail").textContent = user.email;
-
-  $("avatar").textContent =
-    user.name.charAt(0).toUpperCase();
-
-  $("greeting").textContent =
-    "Welcome back, " + user.name.split(" ")[0] + ".";
+  $("avatar").textContent = user.name.charAt(0).toUpperCase();
+  $("greeting").textContent = "Welcome back, " + user.name.split(" ")[0] + ".";
 
   const today = new Date();
 
-  $("day").textContent =
-    today.toLocaleDateString("en-IN", {
-      weekday: "long"
-    });
+  $("day").textContent = today.toLocaleDateString("en-IN", {
+    weekday: "long"
+  });
 
-  $("date").textContent =
-    today.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric"
-    });
+  $("date").textContent = today.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
 
   loadTasks();
 }
@@ -153,12 +133,11 @@ $("authForm").onsubmit = async event => {
   }
 
   const button = $("authSubmit");
-
   button.disabled = true;
 
   try {
-    const endpoint =
-      mode === "login" ? "/login" : "/register";
+    // Correct backend routes
+    const endpoint = mode === "login" ? "/login" : "/register";
 
     const result = await request(endpoint, {
       method: "POST",
@@ -166,7 +145,6 @@ $("authForm").onsubmit = async event => {
     });
 
     user = result.user;
-
     showApp();
 
   } catch (error) {
@@ -188,9 +166,7 @@ $("logout").onclick = async () => {
   }
 
   showAuth();
-
   $("authForm").reset();
-
   authMode("login");
 };
 
@@ -201,15 +177,11 @@ async function loadTasks() {
 
     tasks = result.tasks || [];
 
-    $("backendStatus").textContent =
-      "● Backend connected";
-
+    $("backendStatus").textContent = "● Backend connected";
     render();
 
   } catch (error) {
-    $("backendStatus").textContent =
-      "● Backend unavailable";
-
+    $("backendStatus").textContent = "● Backend unavailable";
     toast(error.message);
   }
 }
@@ -217,11 +189,7 @@ async function loadTasks() {
 // UPDATE STATISTICS
 function updateStats() {
   const total = tasks.length;
-
-  const completed = tasks.filter(
-    task => task.completed
-  ).length;
-
+  const completed = tasks.filter(task => task.completed).length;
   const pending = total - completed;
 
   const percentage = total
@@ -233,16 +201,13 @@ function updateStats() {
   $("completed").textContent = completed;
   $("rate").textContent = percentage + "%";
 
-  $("progressText").textContent =
-    `${completed} of ${total} completed`;
-
+  $("progressText").textContent = `${completed} of ${total} completed`;
   $("bar").style.width = percentage + "%";
 }
 
 // FILTER TASKS
 function visible() {
   const search = $("search").value.toLowerCase();
-
   const category = $("categoryFilter").value;
 
   let result = tasks.filter(task => {
@@ -252,8 +217,7 @@ function visible() {
         .includes(search);
 
     const matchesCategory =
-      category === "all" ||
-      task.category === category;
+      category === "all" || task.category === category;
 
     return matchesSearch && matchesCategory;
   });
@@ -261,17 +225,14 @@ function visible() {
   const today = new Date().toISOString().slice(0, 10);
 
   if (view === "today") {
-    result = result.filter(
-      task => !task.completed && task.dueDate === today
+    result = result.filter(task =>
+      !task.completed && task.dueDate === today
     );
   }
 
   if (view === "upcoming") {
-    result = result.filter(
-      task =>
-        !task.completed &&
-        task.dueDate &&
-        task.dueDate > today
+    result = result.filter(task =>
+      !task.completed && task.dueDate && task.dueDate > today
     );
   }
 
@@ -283,29 +244,18 @@ function visible() {
 
   if (sort === "due") {
     result.sort((a, b) =>
-      (a.dueDate || "9999").localeCompare(
-        b.dueDate || "9999"
-      )
+      (a.dueDate || "9999").localeCompare(b.dueDate || "9999")
     );
   }
 
   if (sort === "priority") {
-    const rank = {
-      High: 0,
-      Medium: 1,
-      Low: 2
-    };
-
-    result.sort(
-      (a, b) => rank[a.priority] - rank[b.priority]
-    );
+    const rank = { High: 0, Medium: 1, Low: 2 };
+    result.sort((a, b) => rank[a.priority] - rank[b.priority]);
   }
 
   if (sort === "newest") {
-    result.sort(
-      (a, b) =>
-        new Date(b.createdAt || 0) -
-        new Date(a.createdAt || 0)
+    result.sort((a, b) =>
+      new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
     );
   }
 
@@ -326,113 +276,79 @@ function render() {
   };
 
   $("heading").textContent = labels[view];
-
   $("taskList").innerHTML = "";
-
-  $("empty").style.display =
-    list.length ? "none" : "block";
+  $("empty").style.display = list.length ? "none" : "block";
 
   list.forEach(task => {
     const row = document.createElement("article");
-
-    row.className =
-      "task " + (task.completed ? "done" : "");
+    row.className = "task " + (task.completed ? "done" : "");
 
     const checkbox = document.createElement("input");
-
     checkbox.type = "checkbox";
     checkbox.checked = task.completed;
 
     checkbox.onchange = () => {
-      update(task.id, {
-        completed: checkbox.checked
-      });
+      update(task.id, { completed: checkbox.checked });
     };
 
     const main = document.createElement("div");
-
     main.className = "taskmain";
 
     const title = document.createElement("div");
-
     title.className = "tasktitle";
     title.textContent = task.title;
-
     main.append(title);
 
     if (task.description) {
       const description = document.createElement("div");
-
       description.className = "desc";
       description.textContent = task.description;
-
       main.append(description);
     }
 
     const meta = document.createElement("div");
-
     meta.className = "meta";
 
     const category = document.createElement("span");
-
     category.className = "chip";
     category.textContent = task.category;
 
     const priority = document.createElement("span");
-
-    priority.className =
-      "chip " + task.priority.toLowerCase();
-
-    priority.textContent =
-      task.priority + " priority";
+    priority.className = "chip " + task.priority.toLowerCase();
+    priority.textContent = task.priority + " priority";
 
     const due = document.createElement("span");
-
     due.className = "due";
 
     due.textContent = task.dueDate
-      ? "Due " + new Date(
-          task.dueDate + "T00:00:00"
-        ).toLocaleDateString("en-IN")
+      ? "Due " + new Date(task.dueDate + "T00:00:00").toLocaleDateString("en-IN")
       : "No due date";
 
     const today = new Date().toISOString().slice(0, 10);
 
-    if (
-      task.dueDate &&
-      task.dueDate < today &&
-      !task.completed
-    ) {
+    if (task.dueDate && task.dueDate < today && !task.completed) {
       due.classList.add("overdue");
       due.textContent = "Overdue · " + due.textContent;
     }
 
     meta.append(category, priority, due);
-
     main.append(meta);
 
     const actions = document.createElement("div");
-
     actions.className = "taskactions";
 
     const edit = document.createElement("button");
-
     edit.textContent = "✎";
     edit.title = "Edit";
-
     edit.onclick = () => openModal(task);
 
     const removeButton = document.createElement("button");
-
     removeButton.textContent = "⌫";
     removeButton.title = "Delete";
-
     removeButton.onclick = () => remove(task.id);
 
     actions.append(edit, removeButton);
-
     row.append(checkbox, main, actions);
-
     $("taskList").append(row);
   });
 }
@@ -441,11 +357,8 @@ function render() {
 function openModal(task = null) {
   editId = task ? task.id : null;
 
-  $("modalTitle").textContent =
-    task ? "Edit task" : "Create a task";
-
-  $("save").textContent =
-    task ? "Update task" : "Save task";
+  $("modalTitle").textContent = task ? "Edit task" : "Create a task";
+  $("save").textContent = task ? "Update task" : "Save task";
 
   $("title").value = task?.title || "";
   $("description").value = task?.description || "";
@@ -454,16 +367,13 @@ function openModal(task = null) {
   $("due").value = task?.dueDate || "";
 
   $("modal").classList.add("show");
-
   $("title").focus();
 }
 
 // CLOSE MODAL
 function closeModal() {
   $("modal").classList.remove("show");
-
   $("taskForm").reset();
-
   editId = null;
 }
 
@@ -476,7 +386,6 @@ async function update(id, data) {
     });
 
     await loadTasks();
-
     toast("Task updated.");
 
   } catch (error) {
@@ -494,7 +403,6 @@ async function remove(id) {
     });
 
     await loadTasks();
-
     toast("Task deleted.");
 
   } catch (error) {
@@ -527,12 +435,9 @@ $("taskForm").onsubmit = async event => {
     });
 
     closeModal();
-
     await loadTasks();
 
-    toast(
-      wasEdit ? "Task updated." : "Task created."
-    );
+    toast(wasEdit ? "Task updated." : "Task created.");
 
   } catch (error) {
     toast(error.message);
@@ -541,32 +446,22 @@ $("taskForm").onsubmit = async event => {
 
 // BUTTON EVENTS
 $("newTask").onclick = () => openModal();
-
 $("emptyAdd").onclick = () => openModal();
-
 $("close").onclick = closeModal;
-
 $("cancel").onclick = closeModal;
 
 $("modal").onclick = event => {
-  if (event.target === $("modal")) {
-    closeModal();
-  }
+  if (event.target === $("modal")) closeModal();
 };
 
 // ESCAPE KEY
 document.onkeydown = event => {
-  if (event.key === "Escape") {
-    closeModal();
-  }
+  if (event.key === "Escape") closeModal();
 };
 
 // SEARCH AND FILTER
 ["search", "categoryFilter", "sort"].forEach(id => {
-  $(id).addEventListener(
-    id === "search" ? "input" : "change",
-    render
-  );
+  $(id).addEventListener(id === "search" ? "input" : "change", render);
 });
 
 // NAVIGATION
@@ -590,9 +485,13 @@ document.querySelectorAll(".nav").forEach(button => {
     if (result.user) {
       user = result.user;
       showApp();
+    } else {
+      showAuth();
     }
 
   } catch (error) {
     showAuth();
   }
 })();
+
+
