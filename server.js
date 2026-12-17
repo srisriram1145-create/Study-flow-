@@ -1,57 +1,431 @@
-const http=require("http"),fs=require("fs"),path=require("path"),crypto=require("crypto");
-const PORT=process.env.PORT||3000,ROOT=__dirname,PUB=path.join(ROOT,"public"),DATA=path.join(ROOT,"data");
-const UF=path.join(DATA,"users.json"),TF=path.join(DATA,"tasks.json"),sessions=new Map(),COOKIE="studyflow_session",AGE=7*864e5;
-fs.mkdirSync(DATA,{recursive:true});for(const f of [UF,TF])if(!fs.existsSync(f))fs.writeFileSync(f,"[]");
-const read=f=>{try{let x=JSON.parse(fs.readFileSync(f));return Array.isArray(x)?x:[]}catch{return[]}},write=(f,x)=>fs.writeFileSync(f,JSON.stringify(x,null,2));
-const clean=(x,n)=>typeof x==="string"?x.trim().slice(0,n):"";
-const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8"};
-function send(res,s,d,extra={}){res.writeHead(s,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...extra});res.end(JSON.stringify(d))}
-function cookies(req){let o={};(req.headers.cookie||"").split(";").forEach(v=>{let i=v.indexOf("=");if(i>0)o[v.slice(0,i).trim()]=decodeURIComponent(v.slice(i+1).trim())});return o}
-function cookie(t,max=AGE){return `${COOKIE}=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(max/1000)}`}
-function body(req){return new Promise((ok,no)=>{let s="";req.on("data",c=>{s+=c;if(s.length>1e6)no(Error("Too large"))});req.on("end",()=>{try{ok(s?JSON.parse(s):{})}catch{no(Error("Invalid JSON"))}});req.on("error",no)})}
-function me(req){let t=cookies(req)[COOKIE],v=sessions.get(t);if(!v||v.expires<Date.now()){sessions.delete(t);return null}v.expires=Date.now()+AGE;return read(UF).find(u=>u.id===v.uid)||null}
-function pub(u){return{id:u.id,name:u.name,email:u.email}}
-function hash(p,s=crypto.randomBytes(16).toString("hex")){return{salt:s,hash:crypto.scryptSync(p,s,64).toString("hex")}}
-function verify(p,u){let a=crypto.scryptSync(p,u.salt,64),b=Buffer.from(u.passwordHash,"hex");return a.length===b.length&&crypto.timingSafeEqual(a,b)}
-const cats=["Assignment","Study","Exam","Project","Personal"],priorities=["Low","Medium","High"];
-async function api(req,res,url){
- let p=url.pathname;
- if(req.method==="GET"&&p==="/api/health")return send(res,200,{ok:true});
- if(req.method==="GET"&&p==="/api/auth/me"){let u=me(req);return send(res,200,{user:u?pub(u):null})}
- if(req.method==="POST"&&p==="/api/auth/register"){
-  let b=await body(req),name=clean(b.name,60),email=clean(b.email,120).toLowerCase(),password=typeof b.password==="string"?b.password:"";
-  if(name.length<2)return send(res,400,{error:"Enter your name (at least 2 characters)."});
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return send(res,400,{error:"Enter a valid email address."});
-  if(password.length<8)return send(res,400,{error:"Password must be at least 8 characters."});
-  let users=read(UF);if(users.some(u=>u.email===email))return send(res,409,{error:"An account with this email already exists."});
-  let h=hash(password),u={id:crypto.randomUUID(),name,email,salt:h.salt,passwordHash:h.hash,createdAt:Date.now()};users.push(u);write(UF,users);
-  let t=crypto.randomBytes(32).toString("hex");sessions.set(t,{uid:u.id,expires:Date.now()+AGE});return send(res,201,{user:pub(u)},{"Set-Cookie":cookie(t)});
- }
- if(req.method==="POST"&&p==="/api/auth/login"){
-  let b=await body(req),email=clean(b.email,120).toLowerCase(),u=read(UF).find(x=>x.email===email);
-  if(!u||!verify(typeof b.password==="string"?b.password:"",u))return send(res,401,{error:"Incorrect email or password."});
-  let t=crypto.randomBytes(32).toString("hex");sessions.set(t,{uid:u.id,expires:Date.now()+AGE});return send(res,200,{user:pub(u)},{"Set-Cookie":cookie(t)});
- }
- if(req.method==="POST"&&p==="/api/auth/logout"){let t=cookies(req)[COOKIE];if(t)sessions.delete(t);return send(res,200,{ok:true},{"Set-Cookie":cookie("",0)})}
- if(!p.startsWith("/api/"))return send(res,404,{error:"Not found"});
- let u=me(req);if(!u)return send(res,401,{error:"Please sign in again."});
- let all=read(TF),mine=all.filter(t=>t.userId===u.id);
- if(p==="/api/tasks"&&req.method==="GET")return send(res,200,{tasks:mine.sort((a,b)=>b.createdAt-a.createdAt)});
- if(p==="/api/tasks"&&req.method==="POST"){
-  let b=await body(req),title=clean(b.title,120);if(!title)return send(res,400,{error:"Task title is required."});
-  let t={id:crypto.randomUUID(),userId:u.id,title,description:clean(b.description,500),category:cats.includes(b.category)?b.category:"Study",priority:priorities.includes(b.priority)?b.priority:"Medium",dueDate:/^\d{4}-\d{2}-\d{2}$/.test(b.dueDate||"")?b.dueDate:"",done:false,createdAt:Date.now(),updatedAt:Date.now()};
-  all.push(t);write(TF,all);return send(res,201,{task:t});
- }
- if(p==="/api/tasks/completed"&&req.method==="DELETE"){write(TF,all.filter(t=>t.userId!==u.id||!t.done));return send(res,200,{ok:true})}
- let m=p.match(/^\/api\/tasks\/([a-f0-9-]+)$/i);if(m){let i=all.findIndex(t=>t.id===m[1]&&t.userId===u.id);if(i<0)return send(res,404,{error:"Task not found."});
-  if(req.method==="DELETE"){all.splice(i,1);write(TF,all);return send(res,200,{ok:true})}
-  if(req.method==="PUT"){let b=await body(req),t=all[i];if(b.title!==undefined){let x=clean(b.title,120);if(!x)return send(res,400,{error:"Title cannot be empty."});t.title=x}
-   if(b.description!==undefined)t.description=clean(b.description,500);if(cats.includes(b.category))t.category=b.category;if(priorities.includes(b.priority))t.priority=b.priority;
-   if(b.dueDate!==undefined)t.dueDate=/^\d{4}-\d{2}-\d{2}$/.test(b.dueDate||"")?b.dueDate:"";if(b.done!==undefined)t.done=!!b.done;t.updatedAt=Date.now();write(TF,all);return send(res,200,{task:t})}
- }
- return send(res,404,{error:"API route not found."})
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const PORT = process.env.PORT || 3000;
+
+const ALLOWED_ORIGIN =
+  "https://srisriram1145-create.github.io";
+
+const DATA_DIR = path.join(__dirname, "data");
+const USERS_FILE = path.join(DATA_DIR, "users.json");
+const TASKS_FILE = path.join(DATA_DIR, "tasks.json");
+
+const COOKIE = "studyflow_session";
+const SESSION_AGE = 7 * 24 * 60 * 60 * 1000;
+
+const sessions = new Map();
+
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 }
-const server=http.createServer(async(req,res)=>{let url=new URL(req.url,`http://${req.headers.host||"localhost"}`);try{if(url.pathname.startsWith("/api/"))return await api(req,res,url);
- let p=decodeURIComponent(url.pathname==="/"?"/index.html":url.pathname),f=path.resolve(PUB,"."+p);if(!f.startsWith(PUB+path.sep)&&f!==path.join(PUB,"index.html")){res.writeHead(403);return res.end("Forbidden")}
- fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end("Not found")}res.writeHead(200,{"Content-Type":mime[path.extname(f)]||"application/octet-stream"});res.end(d)})}catch(e){console.error(e);send(res,500,{error:"Server error"})}});
-server.listen(PORT,()=>console.log(`StudyFlow Pro 2.0: http://localhost:${PORT}`));
+
+function initializeFile(file) {
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, "[]", "utf8");
+  }
+}
+
+initializeFile(USERS_FILE);
+initializeFile(TASKS_FILE);
+
+function readJSON(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+function writeJSON(file, data) {
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+}
+
+function send(res, status, data) {
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store"
+  });
+
+  res.end(JSON.stringify(data));
+}
+
+function cors(req, res) {
+  const origin = req.headers.origin;
+
+  if (origin === ALLOWED_ORIGIN) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, DELETE, OPTIONS"
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type"
+    );
+    res.setHeader("Vary", "Origin");
+  }
+}
+
+function cookie(token, maxAge = SESSION_AGE) {
+  return `${COOKIE}=${token}; HttpOnly; SameSite=None; Secure; Path=/; Max-Age=${Math.floor(maxAge / 1000)}`;
+}
+
+function getCookie(req) {
+  const header = req.headers.cookie || "";
+
+  const item = header
+    .split(";")
+    .map(value => value.trim())
+    .find(value => value.startsWith(COOKIE + "="));
+
+  return item ? item.slice(COOKIE.length + 1) : null;
+}
+
+function getUser(req) {
+  const token = getCookie(req);
+
+  if (!token) return null;
+
+  const session = sessions.get(token);
+
+  if (!session) return null;
+
+  if (session.expires < Date.now()) {
+    sessions.delete(token);
+    return null;
+  }
+
+  return readJSON(USERS_FILE).find(
+    user => user.id === session.userId
+  ) || null;
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+
+    req.on("data", chunk => {
+      body += chunk;
+
+      if (body.length > 1000000) {
+        reject(new Error("Request too large"));
+        req.destroy();
+      }
+    });
+
+    req.on("end", () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        reject(new Error("Invalid JSON"));
+      }
+    });
+
+    req.on("error", reject);
+  });
+}
+
+function hashPassword(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (error, key) => {
+      if (error) reject(error);
+      else resolve(key.toString("hex"));
+    });
+  });
+}
+
+async function verifyPassword(password, salt, storedHash) {
+  const hash = await hashPassword(password, salt);
+
+  const a = Buffer.from(hash, "hex");
+  const b = Buffer.from(storedHash, "hex");
+
+  return a.length === b.length &&
+    crypto.timingSafeEqual(a, b);
+}
+
+function createSession(userId, res) {
+  const token = crypto.randomBytes(32).toString("hex");
+
+  sessions.set(token, {
+    userId,
+    expires: Date.now() + SESSION_AGE
+  });
+
+  res.setHeader("Set-Cookie", cookie(token));
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email
+  };
+}
+
+async function api(req, res, url) {
+  const route = url.pathname;
+  const method = req.method;
+
+  if (route === "/api/health" && method === "GET") {
+    return send(res, 200, { ok: true });
+  }
+
+  if (route === "/api/register" && method === "POST") {
+    const body = await readBody(req);
+
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+
+    if (!name || !email || password.length < 8) {
+      return send(res, 400, {
+        error: "Enter name, valid email and password (minimum 8 characters)."
+      });
+    }
+
+    const users = readJSON(USERS_FILE);
+
+    if (users.some(user => user.email === email)) {
+      return send(res, 409, {
+        error: "Email already registered."
+      });
+    }
+
+    const salt = crypto.randomBytes(16).toString("hex");
+    const passwordHash = await hashPassword(password, salt);
+
+    const user = {
+      id: crypto.randomUUID(),
+      name,
+      email,
+      salt,
+      passwordHash,
+      createdAt: new Date().toISOString()
+    };
+
+    users.push(user);
+    writeJSON(USERS_FILE, users);
+
+    createSession(user.id, res);
+
+    return send(res, 201, {
+      ok: true,
+      user: publicUser(user)
+    });
+  }
+
+  if (route === "/api/login" && method === "POST") {
+    const body = await readBody(req);
+
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+
+    const user = readJSON(USERS_FILE).find(
+      item => item.email === email
+    );
+
+    if (!user || !(await verifyPassword(
+      password,
+      user.salt,
+      user.passwordHash
+    ))) {
+      return send(res, 401, {
+        error: "Invalid email or password."
+      });
+    }
+
+    createSession(user.id, res);
+
+    return send(res, 200, {
+      ok: true,
+      user: publicUser(user)
+    });
+  }
+
+  if (route === "/api/logout" && method === "POST") {
+    const token = getCookie(req);
+
+    if (token) sessions.delete(token);
+
+    res.setHeader(
+      "Set-Cookie",
+      cookie("", 0)
+    );
+
+    return send(res, 200, { ok: true });
+  }
+
+  if (route === "/api/auth/me" && method === "GET") {
+    const user = getUser(req);
+
+    if (!user) {
+      return send(res, 401, {
+        error: "Not logged in."
+      });
+    }
+
+    return send(res, 200, {
+      ok: true,
+      user: publicUser(user)
+    });
+  }
+
+  const user = getUser(req);
+
+  if (!user) {
+    return send(res, 401, {
+      error: "Please login first."
+    });
+  }
+
+  const tasks = readJSON(TASKS_FILE);
+
+  if (route === "/api/tasks" && method === "GET") {
+    return send(res, 200, {
+      tasks: tasks.filter(task => task.userId === user.id)
+    });
+  }
+
+  if (route === "/api/tasks" && method === "POST") {
+    const body = await readBody(req);
+
+    const task = {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      title: String(body.title || "").trim(),
+      description: String(body.description || ""),
+      category: String(body.category || "General"),
+      priority: String(body.priority || "Medium"),
+      dueDate: body.dueDate || null,
+      completed: false,
+      createdAt: new Date().toISOString()
+    };
+
+    if (!task.title) {
+      return send(res, 400, {
+        error: "Task title is required."
+      });
+    }
+
+    tasks.push(task);
+    writeJSON(TASKS_FILE, tasks);
+
+    return send(res, 201, {
+      ok: true,
+      task
+    });
+  }
+
+  const match = route.match(/^\/api\/tasks\/([^/]+)$/);
+
+  if (match) {
+    const taskId = match[1];
+    const index = tasks.findIndex(
+      task => task.id === taskId && task.userId === user.id
+    );
+
+    if (index === -1) {
+      return send(res, 404, {
+        error: "Task not found."
+      });
+    }
+
+    if (method === "PUT") {
+      const body = await readBody(req);
+
+      const oldTask = tasks[index];
+
+      tasks[index] = {
+        ...oldTask,
+        title: body.title !== undefined
+          ? String(body.title).trim()
+          : oldTask.title,
+        description: body.description !== undefined
+          ? String(body.description)
+          : oldTask.description,
+        category: body.category !== undefined
+          ? String(body.category)
+          : oldTask.category,
+        priority: body.priority !== undefined
+          ? String(body.priority)
+          : oldTask.priority,
+        dueDate: body.dueDate !== undefined
+          ? body.dueDate
+          : oldTask.dueDate,
+        completed: body.completed !== undefined
+          ? Boolean(body.completed)
+          : oldTask.completed
+      };
+
+      if (!tasks[index].title) {
+        return send(res, 400, {
+          error: "Task title is required."
+        });
+      }
+
+      writeJSON(TASKS_FILE, tasks);
+
+      return send(res, 200, {
+        ok: true,
+        task: tasks[index]
+      });
+    }
+
+    if (method === "DELETE") {
+      tasks.splice(index, 1);
+      writeJSON(TASKS_FILE, tasks);
+
+      return send(res, 200, {
+        ok: true
+      });
+    }
+  }
+
+  return send(res, 404, {
+    error: "API route not found."
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  cors(req, res);
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    return res.end();
+  }
+
+  const url = new URL(
+    req.url,
+    `http://${req.headers.host || "localhost"}`
+  );
+
+  try {
+    if (url.pathname.startsWith("/api/")) {
+      return await api(req, res, url);
+    }
+
+    return send(res, 404, {
+      error: "Not found."
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    if (!res.headersSent) {
+      return send(res, 500, {
+        error: "Server error."
+      });
+    }
+
+    res.end();
+  }
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`StudyFlow Pro 2.0 running on port ${PORT}`);
+});
