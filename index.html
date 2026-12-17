@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6757d9">
+  <title>StudyFlow — Student Workspace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">S</span><span>studyflow</span></a>
+    <div class="side-label">WORKSPACE</div>
+    <button class="nav-item selected" data-view="all"><span>▦</span> My tasks</button>
+    <button class="nav-item" data-view="today"><span>◷</span> Due today</button>
+    <button class="nav-item" data-view="completed"><span>✓</span> Completed</button>
+    <div class="side-bottom">
+      <div class="tip-card"><div class="tip-icon">✦</div><strong>Small steps matter.</strong><p>Make progress one task at a time.</p></div>
+      <div class="api-status"><span class="status-dot" id="statusDot"></span><span id="apiStatus">Connecting to server…</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="mobile-brand"><span class="brand-mark">S</span> studyflow</div>
+      <div class="topbar-right"><span class="live-pill"><span></span> YOUR PERSONAL STUDY SPACE</span><div class="avatar">S</div></div>
+    </header>
+
+    <div class="content">
+      <section class="hero">
+        <div><p class="eyebrow">STUDENT WORKSPACE</p><h1 id="greeting">Let's make today count.</h1><p class="hero-sub">Plan your work, stay organised, and keep moving forward.</p></div>
+        <div class="hero-date"><span id="dayName"></span><strong id="fullDate"></strong></div>
+      </section>
+
+      <section class="stats-grid">
+        <article class="stat-card purple"><div class="stat-top"><span>Total tasks</span><span class="stat-icon">▦</span></div><strong id="totalCount">—</strong><small>Tasks in your workspace</small></article>
+        <article class="stat-card orange"><div class="stat-top"><span>Pending</span><span class="stat-icon">◷</span></div><strong id="pendingCount">—</strong><small>Ready for your attention</small></article>
+        <article class="stat-card green"><div class="stat-top"><span>Completed</span><span class="stat-icon">✓</span></div><strong id="completedCount">—</strong><small>Progress you've made</small></article>
+        <article class="stat-card blue"><div class="stat-top"><span>Completion</span><span class="stat-icon">↗</span></div><strong id="completionRate">0%</strong><small>Of all your tasks</small></article>
+      </section>
+
+      <section class="progress-panel">
+        <div class="progress-copy"><div><span class="eyebrow">YOUR PROGRESS</span><h2>You're building momentum</h2></div><strong id="progressText">0 / 0 done</strong></div>
+        <div class="progress-track"><div id="progressBar"></div></div>
+      </section>
+
+      <section class="tasks-panel">
+        <div class="panel-heading"><div><p class="eyebrow">STAY ON TRACK</p><h2 id="listHeading">Your tasks</h2></div><button class="primary-btn" id="openAdd">＋ New task</button></div>
+        <div class="controls"><div class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="Search your tasks…"></div><select id="categoryFilter" aria-label="Filter by category"><option value="all">All categories</option><option>Assignment</option><option>Study</option><option>Exam</option><option>Project</option><option>Personal</option></select><select id="sortFilter" aria-label="Sort tasks"><option value="newest">Newest first</option><option value="due">Due date</option><option value="priority">Priority</option></select></div>
+        <div id="taskList" class="task-list"></div>
+        <div id="emptyState" class="empty-state"><div class="empty-art">✦</div><h3>Nothing on your list yet</h3><p>Add a task and take the first step.</p><button class="text-btn" id="emptyAdd">Create your first task →</button></div>
+      </section>
+      <footer>Made for focused minds <span>✦</span> StudyFlow Full-Stack Edition</footer>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head"><div><p class="eyebrow">TASK DETAILS</p><h2 id="modalTitle">Create a new task</h2></div><button class="close-btn" id="closeModal" aria-label="Close">×</button></div>
+      <form id="taskForm">
+        <label>Task title<input id="titleInput" maxlength="120" placeholder="e.g. Complete Java assignment" required></label>
+        <label>Description <span class="optional">Optional</span><textarea id="descriptionInput" maxlength="500" rows="3" placeholder="Add a few details…"></textarea></label>
+        <div class="form-row"><label>Category<select id="categoryInput"><option>Assignment</option><option>Study</option><option>Exam</option><option>Project</option><option>Personal</option></select></label><label>Priority<select id="priorityInput"><option>Low</option><option selected>Medium</option><option>High</option></select></label></div>
+        <label>Due date<input id="dueInput" type="date"></label>
+        <div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button class="primary-btn" id="saveBtn" type="submit">Save task</button></div>
+      </form>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
